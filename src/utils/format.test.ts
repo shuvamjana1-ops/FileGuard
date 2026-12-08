@@ -4,10 +4,12 @@ import {
   formatBytes,
   formatHashStatus,
   formatUtcTimestamp,
+  isDemoModeActive,
   requestJson,
   toManifestRows,
   truncateHash,
 } from './format.ts';
+import { resetDemoModeForTests } from './demoEngine.ts';
 
 test('formatBytes formats zero, bytes, and KiB/MiB accurately', () => {
   assert.equal(formatBytes(0), '0 B');
@@ -103,6 +105,57 @@ test('requestJson returns parsed JSON on success and surfaces JSON or fallback e
       /Load failed \(HTTP 502\)/
     );
   } finally {
+    resetDemoModeForTests();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('requestJson activates Browser Demo Mode on HTML SPA fallback and computes real SHA-256 digests', async () => {
+  const originalFetch = globalThis.fetch;
+  resetDemoModeForTests();
+  try {
+    globalThis.fetch = async () =>
+      new Response('<!doctype html><html><body>SPA</body></html>', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      });
+
+    const ws = await requestJson<{
+      app: { name: string };
+      baselines: Array<{ name: string }>;
+      recent_scans: Array<{ id: number }>;
+    }>('/api/workspace', undefined, 'Failed to initialize FileGuard workspace.');
+
+    assert.equal(isDemoModeActive(), true);
+    assert.equal(ws.app.name, 'FileGuard');
+    assert.ok(ws.baselines.length >= 1);
+    assert.ok(ws.recent_scans.length >= 1);
+
+    const hashed = await requestJson<{ ok: boolean; sha256: string | null; status: string }>('/api/hash', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        rootDirectory: '/demo_workspace',
+        relativePath: 'config/service.conf',
+        followSymlinks: false,
+      }),
+    });
+    assert.equal(hashed.ok, true);
+    assert.equal(hashed.status, 'ok');
+    assert.match(hashed.sha256 ?? '', /^[a-f0-9]{64}$/);
+
+    const scanResult = await requestJson<{ scan_id: number; report: { status: string } }>('/api/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        directory: '/demo_workspace',
+        baselineName: 'demo-baseline',
+      }),
+    });
+    assert.ok(scanResult.scan_id >= 3);
+    assert.equal(scanResult.report.status, 'changes_detected');
+  } finally {
+    resetDemoModeForTests();
     globalThis.fetch = originalFetch;
   }
 });

@@ -1,4 +1,12 @@
 import type { ManifestFileRecord } from '../types/fileguard';
+import {
+  activateDemoMode,
+  handleDemoApiRequest,
+  isDemoModeActive,
+  resetDemoWorkspace,
+} from './demoEngine.ts';
+
+export { isDemoModeActive, resetDemoWorkspace };
 
 export interface ManifestFileRow {
   relativePath: string;
@@ -105,7 +113,24 @@ export async function requestJson<T = Record<string, unknown>>(
   init?: RequestInit,
   fallbackError = 'Request failed'
 ): Promise<T> {
+  if (isDemoModeActive() && url.startsWith('/api/')) {
+    return handleDemoApiRequest<T>(url, init);
+  }
+
   const response = await fetch(url, init);
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  const isStaticSpaFallback =
+    url.startsWith('/api/') &&
+    ((response.ok && contentType.includes('text/html')) ||
+      (url === '/api/workspace' &&
+        (response.status === 404 || response.status === 405) &&
+        !contentType.includes('application/json')));
+
+  if (isStaticSpaFallback) {
+    activateDemoMode();
+    return handleDemoApiRequest<T>(url, init);
+  }
+
   const payload = await parseJsonResponse<T & { error?: string }>(response);
   if (!response.ok || payload === null) {
     throw new Error(payload?.error || `${fallbackError} (HTTP ${response.status})`);

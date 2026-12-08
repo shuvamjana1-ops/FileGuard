@@ -26,7 +26,7 @@ import type {
   RunScanPayload,
   WorkspaceInfo,
 } from './types/fileguard';
-import { requestJson } from './utils/format';
+import { isDemoModeActive, requestJson, resetDemoWorkspace } from './utils/format';
 
 const CREST_SECTIONS: NavSection[] = [
   'overview',
@@ -129,6 +129,8 @@ export default function App() {
   const [loadingScanId, setLoadingScanId] = useState<number | null>(null);
   const [selectedBaselineName, setSelectedBaselineName] = useState<string | null>(null);
   const [lastScan, setLastScan] = useState<RunScanPayload | null>(null);
+  const [demoMode, setDemoMode] = useState(false);
+  const [resettingDemo, setResettingDemo] = useState(false);
   const lastScanRef = useRef<RunScanPayload | null>(null);
   lastScanRef.current = lastScan;
 
@@ -164,6 +166,7 @@ export default function App() {
         undefined,
         'Failed to initialize FileGuard workspace.',
       );
+      setDemoMode(isDemoModeActive());
       setWorkspace(info);
 
       if (!lastScanRef.current && info.recent_scans.length > 0) {
@@ -255,6 +258,19 @@ export default function App() {
     lastScanRef.current = null;
     setLastScan(null);
     void loadWorkspace(true);
+  };
+
+  const handleResetDemo = async () => {
+    setResettingDemo(true);
+    try {
+      await resetDemoWorkspace();
+      lastScanRef.current = null;
+      setLastScan(null);
+      setSelectedBaselineName(null);
+      await loadWorkspace(true);
+    } finally {
+      setResettingDemo(false);
+    }
   };
 
   const crestIdx = CREST_SECTIONS.indexOf(activeSection);
@@ -352,6 +368,30 @@ export default function App() {
             className="mb-4 rounded-lg bg-[#11141C] border border-[#58657E] px-4 py-2.5 text-xs text-[#A3A9B8]"
           >
             Loading scan #{loadingScanId}…
+          </div>
+        )}
+
+        {workspace && demoMode && (
+          <div
+            role="status"
+            className="mb-6 rounded-xl bg-[#11141C] border border-[#00E5FF]/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          >
+            <div className="space-y-0.5 text-xs">
+              <p className="font-semibold text-[#EEF0F5]">
+                Browser Demo Mode active
+              </p>
+              <p className="text-[#A3A9B8]">
+                Running client-side Web Crypto SHA-256 over a virtual workspace (<span className="font-mono text-[#EEF0F5]">/demo_workspace</span>). Run <span className="font-mono text-[#EEF0F5]">npm run dev</span> locally to monitor files on disk.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={resettingDemo}
+              onClick={() => void handleResetDemo()}
+              className="fg-btn-secondary text-xs shrink-0"
+            >
+              {resettingDemo ? 'Resetting…' : 'Reset demo data'}
+            </button>
           </div>
         )}
 
