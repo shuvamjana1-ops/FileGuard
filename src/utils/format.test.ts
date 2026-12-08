@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatBytes, formatHashStatus, formatUtcTimestamp, toManifestRows, truncateHash } from './format.ts';
+import {
+  formatBytes,
+  formatHashStatus,
+  formatUtcTimestamp,
+  requestJson,
+  toManifestRows,
+  truncateHash,
+} from './format.ts';
 
 test('formatBytes formats zero, bytes, and KiB/MiB accurately', () => {
   assert.equal(formatBytes(0), '0 B');
@@ -63,4 +70,39 @@ test('formatHashStatus maps engine statuses to readable labels', () => {
   assert.equal(formatHashStatus('outside_root'), 'Blocked (outside authorized root)');
   assert.equal(formatHashStatus('skipped_symlink'), 'Skipped (symbolic link)');
   assert.equal(formatHashStatus(null), 'Unknown status');
+});
+
+test('requestJson returns parsed JSON on success and surfaces JSON or fallback errors', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ ok: true, count: 3 }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const okData = await requestJson<{ ok: boolean; count: number }>('/api/test');
+    assert.deepEqual(okData, { ok: true, count: 3 });
+
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ ok: false, error: 'Baseline not found.' }), {
+        status: 404,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    await assert.rejects(
+      () => requestJson('/api/test', undefined, 'Load failed'),
+      /Baseline not found\./
+    );
+
+    globalThis.fetch = async () =>
+      new Response('<html>502 Bad Gateway</html>', {
+        status: 502,
+        headers: { 'Content-Type': 'text/html' },
+      });
+    await assert.rejects(
+      () => requestJson('/api/test', undefined, 'Load failed'),
+      /Load failed \(HTTP 502\)/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

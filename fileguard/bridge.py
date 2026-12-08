@@ -81,11 +81,14 @@ def ensure_demo_workspace(base_dir: Path | None = None) -> Path:
     return demo_dir.resolve()
 
 
-def _list_directory_entries(root_dir: Path, max_entries: int = 200) -> list[dict[str, Any]]:
-    """Return a bounded, read-only list of relative entries inside ``root_dir`` without following symlink dirs."""
+def _list_directory_entries_bounded(
+    root_dir: Path,
+    max_entries: int = 200,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Return a bounded, read-only list of relative entries inside ``root_dir`` and whether it was truncated."""
     entries: list[dict[str, Any]] = []
     if not root_dir.exists() or not root_dir.is_dir():
-        return entries
+        return entries, False
 
     resolved_root = root_dir.resolve()
     for current_dir, dirnames, filenames in os.walk(resolved_root, topdown=True, followlinks=False):
@@ -97,46 +100,42 @@ def _list_directory_entries(root_dir: Path, max_entries: int = 200) -> list[dict
         for dirname in dirnames:
             subdir = current_path / dirname
             if subdir.is_symlink():
-                if len(entries) < max_entries:
-                    entries.append(
-                        {
-                            "relative_path": subdir.relative_to(resolved_root).as_posix(),
-                            "kind": "symlink",
-                            "size_bytes": None,
-                        }
-                    )
+                if len(entries) >= max_entries:
+                    return entries, True
+                entries.append(
+                    {
+                        "relative_path": subdir.relative_to(resolved_root).as_posix(),
+                        "kind": "symlink",
+                        "size_bytes": None,
+                    }
+                )
             else:
                 safe_dirnames.append(dirname)
         dirnames[:] = safe_dirnames
 
         for filename in filenames:
-            if len(entries) >= max_entries:
-                return entries
             item = current_path / filename
             rel = item.relative_to(resolved_root).as_posix()
             if item.is_symlink():
-                entries.append({"relative_path": rel, "kind": "symlink", "size_bytes": None})
+                entry: dict[str, Any] = {
+                    "relative_path": rel,
+                    "kind": "symlink",
+                    "size_bytes": None,
+                }
             elif item.is_file():
                 try:
                     size = item.stat().st_size
                 except OSError:
                     size = None
-                entries.append({"relative_path": rel, "kind": "file", "size_bytes": size})
+                entry = {"relative_path": rel, "kind": "file", "size_bytes": size}
+            else:
+                continue
 
-        if len(entries) >= max_entries:
-            break
+            if len(entries) >= max_entries:
+                return entries, True
+            entries.append(entry)
 
-    return entries
-
-
-def _list_directory_entries_bounded(
-    root_dir: Path,
-    max_entries: int = 200,
-) -> tuple[list[dict[str, Any]], bool]:
-    """Return bounded directory entries along with a flag indicating truncation."""
-    collected = _list_directory_entries(root_dir, max_entries=max_entries + 1)
-    truncated = len(collected) > max_entries
-    return collected[:max_entries], truncated
+    return entries, False
 
 
 def _count_matching_scans(

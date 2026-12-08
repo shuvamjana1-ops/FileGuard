@@ -158,6 +158,22 @@ function statusFromBridgeCode(code?: string): number {
   }
 }
 
+function sendBridgeResult(res: Response, result: BridgeResponse, successStatus = 200): void {
+  if (!result.ok) {
+    res.status(statusFromBridgeCode(result.code)).json(result);
+    return;
+  }
+  res.status(successStatus).json(result.data);
+}
+
+function readTrimmedString(value: unknown, maxLength: number): string | null {
+  if (typeof value !== 'string' || value.length > maxLength) {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 function handleRouteError(res: Response, err: unknown, fallbackMessage: string): void {
   if (err instanceof BridgeBusyError) {
     res.status(429).json({ ok: false, error: err.message });
@@ -226,11 +242,7 @@ async function startServer() {
   app.get('/api/workspace', async (_req, res) => {
     try {
       const result = await callFileGuardBridge({ action: 'workspace_info' });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Unable to load FileGuard workspace.');
     }
@@ -239,27 +251,25 @@ async function startServer() {
   app.post('/api/baselines/create', async (req, res) => {
     try {
       const { directory, baselineName, overwrite, followSymlinks } = req.body ?? {};
-      if (typeof directory !== 'string' || !directory.trim() || directory.length > 4096) {
+      const validDirectory = readTrimmedString(directory, 4096);
+      if (!validDirectory) {
         res.status(400).json({ ok: false, error: 'A valid target directory path is required.' });
         return;
       }
-      if (typeof baselineName !== 'string' || !baselineName.trim() || baselineName.length > 128) {
+      const validBaselineName = readTrimmedString(baselineName, 128);
+      if (!validBaselineName) {
         res.status(400).json({ ok: false, error: 'A valid baseline name is required.' });
         return;
       }
 
       const result = await callFileGuardBridge({
         action: 'create_baseline',
-        directory,
-        baseline_name: baselineName,
+        directory: validDirectory,
+        baseline_name: validBaselineName,
         overwrite: Boolean(overwrite),
         follow_symlinks: Boolean(followSymlinks),
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.status(201).json(result.data);
+      sendBridgeResult(res, result, 201);
     } catch (err) {
       handleRouteError(res, err, 'Failed to create baseline.');
     }
@@ -271,11 +281,7 @@ async function startServer() {
         action: 'load_baseline',
         name: req.params.name,
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to load baseline.');
     }
@@ -292,11 +298,7 @@ async function startServer() {
         action: 'validate_manifest',
         raw_json: rawJson,
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to validate manifest.');
     }
@@ -305,25 +307,23 @@ async function startServer() {
   app.post('/api/hash', async (req, res) => {
     try {
       const { rootDirectory, relativePath, followSymlinks } = req.body ?? {};
-      if (typeof rootDirectory !== 'string' || !rootDirectory.trim() || rootDirectory.length > 4096) {
+      const validRootDirectory = readTrimmedString(rootDirectory, 4096);
+      if (!validRootDirectory) {
         res.status(400).json({ ok: false, error: 'A valid root directory is required.' });
         return;
       }
-      if (typeof relativePath !== 'string' || !relativePath.trim() || relativePath.length > 4096) {
+      const validRelativePath = readTrimmedString(relativePath, 4096);
+      if (!validRelativePath) {
         res.status(400).json({ ok: false, error: 'A valid relative file path is required.' });
         return;
       }
       const result = await callFileGuardBridge({
         action: 'hash_file',
-        root_directory: rootDirectory,
-        relative_path: relativePath,
+        root_directory: validRootDirectory,
+        relative_path: validRelativePath,
         follow_symlinks: Boolean(followSymlinks),
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to hash file.');
     }
@@ -332,28 +332,26 @@ async function startServer() {
   app.post('/api/scan', async (req, res) => {
     try {
       const { directory, baselineName, followSymlinks } = req.body ?? {};
-      if (typeof directory !== 'string' || !directory.trim() || directory.length > 4096) {
+      const validDirectory = readTrimmedString(directory, 4096);
+      if (!validDirectory) {
         res.status(400).json({ ok: false, error: 'A valid target directory is required.' });
         return;
       }
-      if (typeof baselineName !== 'string' || !baselineName.trim() || baselineName.length > 128) {
+      const validBaselineName = readTrimmedString(baselineName, 128);
+      if (!validBaselineName) {
         res.status(400).json({ ok: false, error: 'A valid baseline name is required.' });
         return;
       }
       const result = await callFileGuardBridge({
         action: 'run_scan',
-        directory,
-        baseline_name: baselineName,
+        directory: validDirectory,
+        baseline_name: validBaselineName,
         follow_symlinks:
           followSymlinks === undefined || followSymlinks === null
             ? null
             : Boolean(followSymlinks),
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to run integrity scan.');
     }
@@ -381,11 +379,7 @@ async function startServer() {
         search,
         limit,
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to load scan history.');
     }
@@ -402,11 +396,7 @@ async function startServer() {
         action: 'get_scan',
         scan_id: scanId,
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to load scan details.');
     }
@@ -423,11 +413,7 @@ async function startServer() {
         action: 'delete_scan',
         scan_id: scanId,
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to delete scan record.');
     }
@@ -440,11 +426,7 @@ async function startServer() {
         action: 'clear_history',
         confirm: Boolean(confirm),
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to clear scan history.');
     }
@@ -471,11 +453,7 @@ async function startServer() {
         report: normalizedScanId === null ? (report ?? null) : null,
         save_to_disk: Boolean(saveToDisk),
       });
-      if (!result.ok) {
-        res.status(statusFromBridgeCode(result.code)).json(result);
-        return;
-      }
-      res.json(result.data);
+      sendBridgeResult(res, result);
     } catch (err) {
       handleRouteError(res, err, 'Failed to export report.');
     }

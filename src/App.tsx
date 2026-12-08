@@ -26,7 +26,7 @@ import type {
   RunScanPayload,
   WorkspaceInfo,
 } from './types/fileguard';
-import { parseJsonResponse } from './utils/format';
+import { requestJson } from './utils/format';
 
 const CREST_SECTIONS: NavSection[] = [
   'overview',
@@ -159,32 +159,28 @@ export default function App() {
     setError(null);
 
     try {
-      const response = await fetch('/api/workspace');
-      const data = await parseJsonResponse<WorkspaceInfo & { error?: string }>(response);
-      if (!response.ok || !data) {
-        throw new Error(data?.error || 'Failed to initialize FileGuard workspace.');
-      }
-      const info = data as WorkspaceInfo;
+      const info = await requestJson<WorkspaceInfo>(
+        '/api/workspace',
+        undefined,
+        'Failed to initialize FileGuard workspace.',
+      );
       setWorkspace(info);
 
       if (!lastScanRef.current && info.recent_scans.length > 0) {
         try {
-          const scanResponse = await fetch(`/api/history/${info.recent_scans[0].id}`);
-          if (scanResponse.ok) {
-            const rec = await parseJsonResponse<{
-              id: number;
-              baseline_name: string | null;
-              report?: RunScanPayload['report'];
-            }>(scanResponse);
-            if (rec?.report && !lastScanRef.current) {
-              const preloaded: RunScanPayload = {
-                scan_id: rec.id,
-                baseline_name: rec.baseline_name,
-                report: rec.report,
-              };
-              lastScanRef.current = preloaded;
-              setLastScan(preloaded);
-            }
+          const rec = await requestJson<{
+            id: number;
+            baseline_name: string | null;
+            report?: RunScanPayload['report'];
+          }>(`/api/history/${info.recent_scans[0].id}`);
+          if (rec.report && !lastScanRef.current) {
+            const preloaded: RunScanPayload = {
+              scan_id: rec.id,
+              baseline_name: rec.baseline_name,
+              report: rec.report,
+            };
+            lastScanRef.current = preloaded;
+            setLastScan(preloaded);
           }
         } catch {
           // Non-blocking startup preload; explicit scan opens report errors directly.
@@ -224,18 +220,13 @@ export default function App() {
     setScanLoadError(null);
     setLoadingScanId(scanId);
     try {
-      const response = await fetch(`/api/history/${scanId}`);
-      const data = await parseJsonResponse<{
+      const data = await requestJson<{
         id: number;
         baseline_name: string | null;
         report?: RunScanPayload['report'];
-        error?: string;
-      }>(response);
-      if (!response.ok || !data?.report) {
-        throw new Error(
-          (data && typeof data.error === 'string' && data.error) ||
-            `Failed to load scan #${scanId} (HTTP ${response.status}).`,
-        );
+      }>(`/api/history/${scanId}`, undefined, `Failed to load scan #${scanId}`);
+      if (!data.report) {
+        throw new Error(`Failed to load scan #${scanId}.`);
       }
       const loaded: RunScanPayload = {
         scan_id: data.id,

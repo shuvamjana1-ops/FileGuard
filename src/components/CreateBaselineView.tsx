@@ -4,7 +4,7 @@ import type { LoadedBaselinePayload, WorkspaceInfo } from '../types/fileguard';
 import {
   formatBytes,
   formatUtcTimestamp,
-  parseJsonResponse,
+  requestJson,
   toManifestRows,
 } from '../utils/format';
 import { HashCell } from './HashCell';
@@ -48,34 +48,28 @@ export function CreateBaselineView({
     setCreatedResult(null);
 
     try {
-      const response = await fetch('/api/baselines/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          directory,
-          baselineName,
-          overwrite,
-          followSymlinks,
-        }),
-      });
-      const payload = await parseJsonResponse<
-        LoadedBaselinePayload & { error?: string; code?: string }
-      >(response);
-
-      if (!response.ok || !payload) {
-        setErrorMessage(
-          payload?.error || `Failed to create baseline (HTTP ${response.status})`
-        );
-        setErrorCode(payload?.code || null);
-        return;
-      }
-
-      setCreatedResult(payload);
-      onBaselineCreated(payload);
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Network error while creating baseline'
+      const loaded = await requestJson<LoadedBaselinePayload>(
+        '/api/baselines/create',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            directory,
+            baselineName,
+            overwrite,
+            followSymlinks,
+          }),
+        },
+        'Failed to create baseline'
       );
+
+      setCreatedResult(loaded);
+      onBaselineCreated(loaded);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Network error while creating baseline';
+      setErrorMessage(message);
+      setErrorCode(message.toLowerCase().includes('already exists') ? 'BASELINE_EXISTS' : null);
     } finally {
       setSubmitting(false);
     }

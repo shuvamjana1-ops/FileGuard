@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Database, Shield, Trash2 } from 'lucide-react';
 import type { WorkspaceInfo } from '../types/fileguard';
-import { formatBytes, parseJsonResponse } from '../utils/format';
+import { formatBytes, requestJson } from '../utils/format';
 
 interface SettingsViewProps {
   workspace: WorkspaceInfo;
@@ -20,14 +20,17 @@ export function SettingsView({ workspace, onHistoryCleared }: SettingsViewProps)
     setFeedback(null);
     setError(null);
     try {
-      const response = await fetch('/api/history/clear', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true }),
-      });
-      const data = await parseJsonResponse<{ removed_count?: number; error?: string }>(response);
-      if (!response.ok || typeof data?.removed_count !== 'number') {
-        throw new Error(data?.error || 'Failed to clear scan history');
+      const data = await requestJson<{ removed_count?: number }>(
+        '/api/history/clear',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ confirm: true }),
+        },
+        'Failed to clear scan history'
+      );
+      if (typeof data.removed_count !== 'number') {
+        throw new Error('Failed to clear scan history');
       }
       setConfirmClear(false);
       setFeedback(`Removed ${data.removed_count} recorded scan(s) from history`);

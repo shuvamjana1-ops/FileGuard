@@ -9,7 +9,7 @@ import type {
 import {
   formatBytes,
   formatUtcTimestamp,
-  parseJsonResponse,
+  requestJson,
   toManifestRows,
   truncateHash,
 } from '../utils/format';
@@ -53,38 +53,35 @@ export function BaselinesView({
       return;
     }
 
-    let cancelled = false;
+    const controller = new AbortController();
     setLoadingManifest(true);
     setLoadError(null);
     setExpandedHashPath(null);
 
-    fetch(`/api/baselines/${encodeURIComponent(activeName)}`)
-      .then(async (res) => {
-        const body = await parseJsonResponse<LoadedBaselinePayload & { error?: string }>(res);
-        if (!res.ok || !body?.manifest) {
-          throw new Error(body?.error || 'Failed to load baseline manifest');
-        }
-        return body as LoadedBaselinePayload;
-      })
+    requestJson<LoadedBaselinePayload>(
+      `/api/baselines/${encodeURIComponent(activeName)}`,
+      { signal: controller.signal },
+      'Failed to load baseline manifest'
+    )
       .then((data) => {
-        if (!cancelled) {
-          setLoaded(data);
+        if (!data.manifest) {
+          throw new Error('Failed to load baseline manifest');
         }
+        setLoaded(data);
       })
       .catch((err) => {
-        if (!cancelled) {
-          setLoaded(null);
-          setLoadError(err instanceof Error ? err.message : 'Unable to load manifest');
-        }
+        if (controller.signal.aborted) return;
+        setLoaded(null);
+        setLoadError(err instanceof Error ? err.message : 'Unable to load manifest');
       })
       .finally(() => {
-        if (!cancelled) {
+        if (!controller.signal.aborted) {
           setLoadingManifest(false);
         }
       });
 
     return () => {
-      cancelled = true;
+      controller.abort();
     };
   }, [activeName]);
 
@@ -123,23 +120,16 @@ export function BaselinesView({
     setValidating(true);
     setValidationResult(null);
     try {
-      const response = await fetch('/api/baselines/validate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rawJson }),
-      });
-      const body = await parseJsonResponse<ManifestValidationResponse & { error?: string }>(
-        response
+      const body = await requestJson<ManifestValidationResponse>(
+        '/api/baselines/validate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rawJson }),
+        },
+        'Validation failed'
       );
-      if (!response.ok || !body) {
-        setValidationResult({
-          valid: false,
-          error: body?.error || 'Validation failed',
-          summary: null,
-        });
-      } else {
-        setValidationResult(body);
-      }
+      setValidationResult(body);
     } catch (err) {
       setValidationResult({
         valid: false,

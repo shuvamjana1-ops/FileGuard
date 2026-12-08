@@ -12,7 +12,7 @@ import type {
 } from '../types/fileguard';
 import {
   formatUtcTimestamp,
-  parseJsonResponse,
+  requestJson,
   triggerBrowserDownload,
 } from '../utils/format';
 import { ScanBreakdownChart } from './IntegrityCharts';
@@ -46,25 +46,20 @@ export function ScanResultsView({ activeScan, onNavigate }: ScanResultsViewProps
     setExportError(null);
 
     try {
-      const response = await fetch('/api/reports/export', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          format,
-          scanId: activeScan.scan_id ?? null,
-          report: activeScan.scan_id ? null : activeScan.report,
-          saveToDisk,
-        }),
-      });
-      const payload = await parseJsonResponse<ExportReportResponse & { error?: string }>(
-        response
+      const payload = await requestJson<ExportReportResponse>(
+        '/api/reports/export',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            format,
+            scanId: activeScan.scan_id ?? null,
+            report: activeScan.scan_id ? null : activeScan.report,
+            saveToDisk,
+          }),
+        },
+        `Failed to export ${format.toUpperCase()} report`
       );
-      if (!response.ok || !payload) {
-        throw new Error(
-          payload?.error ||
-            `Failed to export ${format.toUpperCase()} report (HTTP ${response.status})`
-        );
-      }
       if (saveToDisk && payload.saved_path) {
         setExportNotice(`Saved ${format.toUpperCase()} report to ${payload.saved_path}`);
       } else {

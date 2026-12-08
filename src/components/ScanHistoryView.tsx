@@ -17,7 +17,7 @@ import type {
 } from '../types/fileguard';
 import {
   formatUtcTimestamp,
-  parseJsonResponse,
+  requestJson,
   triggerBrowserDownload,
 } from '../utils/format';
 import { HistoryTrendChart } from './IntegrityCharts';
@@ -67,12 +67,13 @@ export function ScanHistoryView({ onOpenScan, onHistoryMutated }: ScanHistoryVie
       if (search.trim()) params.set('search', search.trim());
       params.set('limit', String(limit));
 
-      const response = await fetch(`/api/history?${params.toString()}`);
-      const data = await parseJsonResponse<
-        ExtendedScanHistoryResponse & { error?: string }
-      >(response);
-      if (!response.ok || !data || !Array.isArray(data.scans)) {
-        throw new Error(data?.error || 'Failed to query scan history');
+      const data = await requestJson<ExtendedScanHistoryResponse>(
+        `/api/history?${params.toString()}`,
+        undefined,
+        'Failed to query scan history'
+      );
+      if (!Array.isArray(data.scans)) {
+        throw new Error('Failed to query scan history');
       }
       setScans(data.scans);
       setStats(data.stats);
@@ -95,15 +96,13 @@ export function ScanHistoryView({ onOpenScan, onHistoryMutated }: ScanHistoryVie
     setBusyAction({ id: scanId, action: 'inspect' });
     setError(null);
     try {
-      const response = await fetch(`/api/history/${scanId}`);
-      const data = await parseJsonResponse<{
+      const data = await requestJson<{
         id?: number;
         baseline_name?: string | null;
         report?: RunScanPayload['report'];
-        error?: string;
-      }>(response);
-      if (!response.ok || !data?.report || typeof data.id !== 'number') {
-        throw new Error(data?.error || `Failed to load scan #${scanId}`);
+      }>(`/api/history/${scanId}`, undefined, `Failed to load scan #${scanId}`);
+      if (!data.report || typeof data.id !== 'number') {
+        throw new Error(`Failed to load scan #${scanId}`);
       }
       onOpenScan({
         scan_id: data.id,
@@ -121,16 +120,17 @@ export function ScanHistoryView({ onOpenScan, onHistoryMutated }: ScanHistoryVie
     setBusyAction({ id: scanId, action: format });
     setError(null);
     try {
-      const response = await fetch('/api/reports/export', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ format, scanId, saveToDisk: false }),
-      });
-      const data = await parseJsonResponse<ExportReportResponse & { error?: string }>(
-        response
+      const data = await requestJson<ExportReportResponse>(
+        '/api/reports/export',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ format, scanId, saveToDisk: false }),
+        },
+        'Export failed'
       );
-      if (!response.ok || !data?.filename || typeof data.content !== 'string') {
-        throw new Error(data?.error || 'Export failed');
+      if (!data.filename || typeof data.content !== 'string') {
+        throw new Error('Export failed');
       }
       triggerBrowserDownload(data.filename, data.mime_type, data.content);
     } catch (err) {
@@ -144,11 +144,7 @@ export function ScanHistoryView({ onOpenScan, onHistoryMutated }: ScanHistoryVie
     setBusyAction({ id: scanId, action: 'delete' });
     setError(null);
     try {
-      const response = await fetch(`/api/history/${scanId}`, { method: 'DELETE' });
-      const data = await parseJsonResponse<{ error?: string }>(response);
-      if (!response.ok) {
-        throw new Error(data?.error || 'Delete failed');
-      }
+      await requestJson(`/api/history/${scanId}`, { method: 'DELETE' }, 'Delete failed');
       setConfirmDeleteId(null);
       await loadHistory();
       onHistoryMutated();

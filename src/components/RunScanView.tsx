@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import type { NavSection, RunScanPayload, WorkspaceInfo } from '../types/fileguard';
-import { formatUtcTimestamp, parseJsonResponse } from '../utils/format';
+import { formatUtcTimestamp, requestJson } from '../utils/format';
 import {
   formatDurationMs,
   ScanFindingsTable,
@@ -68,23 +68,20 @@ export function RunScanView({
     setErrorMessage(null);
 
     try {
-      const response = await fetch('/api/scan', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          directory,
-          baselineName: selectedBaseline,
-          followSymlinks,
-        }),
-      });
-      const body = await parseJsonResponse<RunScanPayload & { error?: string }>(response);
-      if (!response.ok || !body) {
-        setErrorMessage(
-          body?.error || `Integrity scan failed (HTTP ${response.status})`
-        );
-        return;
-      }
-      onScanComplete(body);
+      const payload = await requestJson<RunScanPayload>(
+        '/api/scan',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            directory,
+            baselineName: selectedBaseline,
+            followSymlinks,
+          }),
+        },
+        'Integrity scan failed'
+      );
+      onScanComplete(payload);
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Network error while running integrity scan'

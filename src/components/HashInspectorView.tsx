@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { SingleHashResponse, WorkspaceInfo } from '../types/fileguard';
-import { formatBytes, formatHashStatus, parseJsonResponse } from '../utils/format';
+import { formatBytes, formatHashStatus, requestJson } from '../utils/format';
 
 interface HashInspectorViewProps {
   workspace: WorkspaceInfo;
@@ -25,21 +25,19 @@ export function HashInspectorView({ workspace }: HashInspectorViewProps) {
     setRunning(true);
     setRequestError(null);
     try {
-      const response = await fetch('/api/hash', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          rootDirectory,
-          relativePath: targetPath,
-          followSymlinks: follow,
-        }),
-      });
-      const body = await parseJsonResponse<SingleHashResponse & { error?: string }>(response);
-      if (!response.ok || !body) {
-        setRequestError(body?.error || 'Hashing request failed');
-        setResult(null);
-        return;
-      }
+      const body = await requestJson<SingleHashResponse>(
+        '/api/hash',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rootDirectory,
+            relativePath: targetPath,
+            followSymlinks: follow,
+          }),
+        },
+        'Hashing request failed'
+      );
       setResult(body);
     } catch (err) {
       setRequestError(err instanceof Error ? err.message : 'Unable to reach hashing engine');

@@ -100,6 +100,19 @@ export async function parseJsonResponse<T = Record<string, unknown>>(
   }
 }
 
+export async function requestJson<T = Record<string, unknown>>(
+  url: string,
+  init?: RequestInit,
+  fallbackError = 'Request failed'
+): Promise<T> {
+  const response = await fetch(url, init);
+  const payload = await parseJsonResponse<T & { error?: string }>(response);
+  if (!response.ok || payload === null) {
+    throw new Error(payload?.error || `${fallbackError} (HTTP ${response.status})`);
+  }
+  return payload as T;
+}
+
 export function triggerBrowserDownload(filename: string, mimeType: string, content: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
