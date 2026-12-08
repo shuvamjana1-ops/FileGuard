@@ -4,8 +4,6 @@
 
 **Read-only SHA-256 file integrity monitoring built with Python 3.11+, SQLite, Streamlit, and a React + Express web console.**
 
-**Live Demo:** https://fileguard.shuvamjana1.workers.dev
-
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Cloudflare%20Workers-F38020?style=for-the-badge&logo=cloudflare&logoColor=white)](https://fileguard.shuvamjana1.workers.dev)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![React 19](https://img.shields.io/badge/React-19-087EA4?style=for-the-badge&logo=react&logoColor=white)](https://react.dev/)
@@ -13,9 +11,16 @@
 [![SQLite](https://img.shields.io/badge/SQLite-Parameterized-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![SHA-256](https://img.shields.io/badge/Integrity-SHA--256%20Streaming-00B4D8?style=for-the-badge)](#security-architecture--honest-threat-model)
 
-[Live Demo](https://fileguard.shuvamjana1.workers.dev) · [Overview](#overview) · [How It Works](#how-it-works) · [Architecture](#architecture) · [Core Modules](#core-modules) · [Security](#security-architecture--honest-threat-model) · [API Reference](#web-api-reference) · [Project Structure](#project-structure) · [Quick Start](#quick-start)
+[Live Demo](#live-demo) · [Overview](#overview) · [How It Works](#how-it-works) · [Architecture](#architecture) · [Core Modules](#core-modules) · [Security](#security-architecture--honest-threat-model) · [API Reference](#web-api-reference) · [Project Structure](#project-structure) · [Quick Start](#quick-start)
 
 </div>
+
+---
+
+## Live Demo
+
+> [!IMPORTANT]
+> **Try FileGuard online:** **[https://fileguard.shuvamjana1.workers.dev](https://fileguard.shuvamjana1.workers.dev)**
 
 ---
 
